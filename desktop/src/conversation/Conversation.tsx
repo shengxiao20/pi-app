@@ -7,6 +7,7 @@ import remarkMath from "remark-math";
 
 import type { ChatStatus, HistoryEntry } from "./types";
 import type mermaidType from "mermaid";
+import PiMark from "../PiMark";
 
 type MermaidApi = typeof mermaidType;
 let mermaidLoader: Promise<MermaidApi> | undefined;
@@ -119,7 +120,7 @@ function HistoryEntryView({ entry }: { entry: HistoryEntry }) {
   return entry.kind === "message" ? (
     <article className={`message message-${entry.role}`}>
       <span className="message-avatar">
-        {entry.role === "user" ? "You" : "π"}
+        {entry.role === "user" ? "You" : <PiMark />}
       </span>
       <div>
         <strong>{entry.role === "user" ? "You" : "Pi"}</strong>

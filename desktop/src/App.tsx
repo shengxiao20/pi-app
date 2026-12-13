@@ -25,6 +25,7 @@ import {
 } from "../shared/extension-feedback";
 import Conversation from "./conversation/Conversation";
 import type { ChatStatus, HistoryEntry } from "./conversation/types";
+import PiMark from "./PiMark";
 import {
   canCreateSession,
   createWorkspaceState,
@@ -851,7 +852,7 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
       <aside className="sidebar">
         <div className="brand" aria-label="Pi App">
           <span className="brand-mark" aria-hidden="true">
-            π
+            <PiMark />
           </span>
           <span>PI APP</span>
           <section className="notification-center" aria-label="Notifications">
@@ -1097,7 +1098,7 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
                 type="button"
               >
                 <svg aria-hidden="true" viewBox="0 0 16 16">
-                  <rect height="8" rx="1" width="8" x="4" y="4" />
+                  <rect height="7" rx="1.5" width="7" x="4.5" y="4.5" />
                 </svg>
               </button>
             ) : (
@@ -1111,8 +1112,8 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
                 }
                 type="submit"
               >
-                <svg aria-hidden="true" viewBox="0 0 16 16">
-                  <path d="m3 8 10-5-3 10-2-4-5-1Z" />
+                <svg aria-hidden="true" viewBox="0 0 20 20">
+                  <path d="M9.36 3.86a.9.9 0 0 1 1.28 0l4.5 4.5a.9.9 0 0 1-1.28 1.28L10.9 6.68V15.5a.9.9 0 0 1-1.8 0V6.68L6.14 9.64a.9.9 0 0 1-1.28-1.28l4.5-4.5Z" />
                 </svg>
               </button>
             )}

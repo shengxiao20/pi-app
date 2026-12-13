@@ -69,7 +69,10 @@ describe("desktop layout", () => {
 
   it("aligns the title, conversation, and composer within one centered width", () => {
     expect(styles).toMatch(
-      /\.workspace-header,\s*\.conversation,\s*\.composer\s*\{[^}]*margin:\s*0 auto[^}]*max-width:\s*800px[^}]*min-width:\s*0[^}]*width:\s*100%/s,
+      /\.workspace-header,\s*\.conversation,\s*\.composer\s*\{[^}]*margin:\s*0 auto[^}]*max-width:\s*1360px[^}]*min-width:\s*0[^}]*width:\s*100%/s,
+    );
+    expect(styles).toMatch(
+      /\.message > div\s*\{[^}]*flex:\s*1[^}]*min-width:\s*0/s,
     );
     expect(styles).toMatch(/\.workspace-header\s*\{[^}]*display:\s*grid/s);
     expect(styles).toMatch(
