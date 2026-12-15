@@ -1,6 +1,29 @@
 # Changelog
 
-## 0.2.2 (unreleased)
+## 0.4.0 (unreleased)
+
+### Sessions and model errors
+
+- Add a per-session model picker above `Show tool calls`. Switching models does not change Pi’s global default, and is blocked while the session is running.
+- Display final model request errors in the conversation, including when reopening persisted history, without reporting retryable intermediate errors as final failures.
+
+### Launcher
+
+- Add `/app-stop` to stop a verified local Pi App server; stopping interrupts active runs.
+- Allow up to 10 seconds for `/app` server startup and poll health less frequently. A ready server is used immediately.
+
+## 0.3.0 (2026-12-13)
+
+### UI and ergonomics refresh
+
+- Expand the main workspace content column from `800px` to a fluid `1360px` track with tighter side gutters, remove secondary inner width caps on messages and tool cards, and fix Flexbox horizontal clipping on long inline code and nested lists.
+- Introduce a unified border-radius and layered elevation token system across the sidebar, message cards, user bubbles, collapsible tool cards, floating composer, context menus, and custom scrollbars.
+- Compact sidebar session items into single-row elevated cards with hover/focus-revealed rename actions, and align the conversation header title and `Show tool calls` pill toggle onto one row.
+- Reduce idle composer height with auto-growing `textarea` sizing (`field-sizing: content`), replace the send icon with a symmetrical circular upward-arrow button, and refine the streaming stop button.
+- Replace text-glyph `π` marks with a bespoke 4×4 three-color geometric `<PiMark />` SVG badge in both the sidebar brand header and assistant avatars.
+- Align conversation Markdown and composer typography to `13px` terminal density with tighter heading scales, code blocks, and message spacing.
+
+## 0.2.2 (2026-11-11)
 
 ### Fixes and performance
 

@@ -39,6 +39,7 @@ export class AgUiEventWriter {
   #openToolCalls = new Set<string>();
   #closed = false;
   #aborted = false;
+  #modelError: string | undefined;
   #extensionErrors: string[] = [];
 
   constructor(response: ServerResponse, input: RunAgentInput) {
@@ -98,6 +99,18 @@ export class AgUiEventWriter {
       this.#openToolCalls.delete(event.toolCallId);
       return;
     }
+    if (event.type === "agent_end") {
+      const last = [...event.messages]
+        .reverse()
+        .find((message) => message.role === "assistant");
+      this.#modelError =
+        !event.willRetry &&
+        last?.role === "assistant" &&
+        last.stopReason === "error"
+          ? last.errorMessage || "The model request failed."
+          : undefined;
+      return;
+    }
     if (event.type === "agent_settled") this.#aborted = event.aborted;
   }
 
@@ -114,6 +127,10 @@ export class AgUiEventWriter {
   }
 
   finish(): void {
+    if (this.#modelError && !this.#aborted) {
+      this.fail(new Error(this.#modelError));
+      return;
+    }
     if (this.#extensionErrors.length > 0) {
       this.fail(new Error(this.#extensionErrors.join("\n")));
       return;

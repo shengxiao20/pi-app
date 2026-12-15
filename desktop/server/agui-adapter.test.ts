@@ -239,6 +239,65 @@ describe("AG-UI adapter", () => {
     expect(target.ended()).toBe(true);
   });
 
+  it("reports the final model error, not retryable intermediate errors", () => {
+    const target = responseTarget();
+    const writer = new AgUiEventWriter(target.response, input);
+    writer.start(input);
+    writer.accept(
+      event({
+        type: "agent_end",
+        willRetry: true,
+        messages: [
+          { role: "assistant", stopReason: "error", errorMessage: "retry" },
+        ],
+      }),
+    );
+    writer.accept(
+      event({
+        type: "agent_end",
+        willRetry: false,
+        messages: [
+          {
+            role: "assistant",
+            stopReason: "error",
+            errorMessage: "provider rejected model",
+          },
+        ],
+      }),
+    );
+    writer.accept(event({ type: "agent_settled", aborted: false }));
+    writer.finish();
+    expect(target.events().map((item) => item.type)).toEqual([
+      "RUN_STARTED",
+      "RUN_ERROR",
+    ]);
+    expect(target.events().at(-1)?.message).toBe("provider rejected model");
+  });
+
+  it("does not fail when a retry succeeds", () => {
+    const target = responseTarget();
+    const writer = new AgUiEventWriter(target.response, input);
+    writer.start(input);
+    writer.accept(
+      event({
+        type: "agent_end",
+        willRetry: true,
+        messages: [
+          { role: "assistant", stopReason: "error", errorMessage: "retry" },
+        ],
+      }),
+    );
+    writer.accept(
+      event({
+        type: "agent_end",
+        willRetry: false,
+        messages: [{ role: "assistant", stopReason: "stop" }],
+      }),
+    );
+    writer.finish();
+    expect(target.events().at(-1)?.type).toBe("RUN_FINISHED");
+  });
+
   it("reports an aborted Pi run as cancelled", () => {
     const target = responseTarget();
     const writer = new AgUiEventWriter(target.response, input);

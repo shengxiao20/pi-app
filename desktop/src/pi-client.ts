@@ -32,7 +32,19 @@ export type PiCommand = {
   source: "extension" | "prompt" | "skill";
 };
 
+export type ModelChoice = { provider: string; id: string; name: string };
+export type ModelSelection = {
+  models: ModelChoice[];
+  current: { provider: string; id: string } | null;
+};
+
 export interface PiClient {
+  listModels(sessionId: string): Promise<ModelSelection>;
+  setModel(
+    sessionId: string,
+    provider: string,
+    id: string,
+  ): Promise<{ provider: string; id: string }>;
   createSession(): Promise<PersistedSession>;
   currentWorkspace(): Promise<CurrentWorkspace>;
   selectWorkspace(): Promise<CurrentWorkspace | undefined>;
@@ -68,6 +80,13 @@ export type PersistedSession = {
 let expectedWorkspaceId: string | undefined;
 
 export const webPiClient: PiClient = {
+  listModels: (sessionId) =>
+    request(`/api/sessions/${encodeURIComponent(sessionId)}/models`),
+  setModel: (sessionId, provider, id) =>
+    request(`/api/sessions/${encodeURIComponent(sessionId)}/models`, {
+      method: "PUT",
+      body: JSON.stringify({ provider, id }),
+    }),
   createSession: () => request("/api/sessions", { method: "POST" }),
   currentWorkspace: async () => {
     const workspace = await request<CurrentWorkspace>(

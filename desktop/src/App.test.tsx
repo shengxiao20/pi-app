@@ -30,6 +30,17 @@ function createClient() {
     { id: "a-session", path: "/sessions/a.jsonl", title: "Session A" },
   ];
   const client: PiClient = {
+    listModels: vi.fn().mockResolvedValue({
+      models: [
+        { provider: "test", id: "one", name: "One" },
+        { provider: "test", id: "two", name: "Two" },
+      ],
+      current: { provider: "test", id: "one" },
+    }),
+    setModel: vi.fn().mockImplementation(async (_sessionId, provider, id) => ({
+      provider,
+      id,
+    })),
     createSession: vi.fn().mockResolvedValue({
       id: "new-session",
       path: "/sessions/new.jsonl",
@@ -100,6 +111,95 @@ function createClient() {
 }
 
 describe("App web workspace", () => {
+  it("restores only the final failed attempt from conversation history", async () => {
+    const fake = createClient();
+    vi.mocked(fake.client.sessionHistory).mockResolvedValue({
+      messages: [
+        { role: "user", content: "First request" },
+        {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage: "Temporary failure",
+        },
+        { role: "assistant", content: "Recovered", stopReason: "stop" },
+        { role: "user", content: "Second request" },
+        {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage: "Retry failure",
+        },
+        {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage: "Final failure",
+        },
+      ],
+      before: 0,
+      hasMore: false,
+    });
+    render(<App client={fake.client} />);
+    expect(await screen.findByText("Recovered")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Final failure");
+    expect(screen.queryByText("Temporary failure")).toBeNull();
+    expect(screen.queryByText("Retry failure")).toBeNull();
+  });
+
+  it("switches the active session model and disables selection during a run", async () => {
+    const fake = createClient();
+    let finish!: () => void;
+    fake.client.runAgent = vi.fn().mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<App client={fake.client} />);
+    const trigger = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Choose model",
+    });
+    await waitFor(() => expect(trigger.disabled).toBe(false));
+    expect(trigger.title).toBe("test / One");
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("dialog", { name: "Choose model" });
+    const selected = within(menu).getByRole("button", { name: /One/ });
+    expect(selected.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(selected);
+    fireEvent.click(within(menu).getByRole("button", { name: /Two/ }));
+    await waitFor(() => expect(trigger.title).toBe("test / Two"));
+    expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull();
+    expect(fake.client.setModel).toHaveBeenCalledWith(
+      "a-session",
+      "test",
+      "two",
+    );
+    const textbox = screen.getByRole("combobox", { name: "Message" });
+    fireEvent.change(textbox, { target: { value: "Hello" } });
+    fireEvent.keyDown(textbox, { key: "Enter" });
+    expect(trigger.disabled).toBe(true);
+    await act(async () => {
+      finish();
+    });
+  });
+
+  it("dismisses the model menu with Escape and outside clicks", async () => {
+    const fake = createClient();
+    render(<App client={fake.client} />);
+    const trigger = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Choose model",
+    });
+    await waitFor(() => expect(trigger.disabled).toBe(false));
+    fireEvent.click(trigger);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Choose model" })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull();
+  });
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -382,7 +482,7 @@ describe("App web workspace", () => {
     );
   });
 
-  it("clears a command error only when a valid new message is submitted", async () => {
+  it("keeps a command error in conversation history when a new message is submitted", async () => {
     const fake = createClient();
     let complete!: () => void;
     fake.client.runAgent = vi
@@ -418,16 +518,20 @@ describe("App web workspace", () => {
     });
     fireEvent.change(textbox, { target: { value: "/codegraph-status" } });
     fireEvent.keyDown(textbox, { key: "Enter" });
-    expect((await screen.findByRole("alert")).textContent).toBe(
+    expect((await screen.findByRole("alert")).textContent).toContain(
       "Old command error",
     );
 
     fireEvent.change(textbox, { target: { value: "New draft" } });
-    expect(screen.getByRole("alert").textContent).toBe("Old command error");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Old command error",
+    );
     fireEvent.change(textbox, { target: { value: "   " } });
     fireEvent.keyDown(textbox, { key: "Enter" });
     expect(fake.client.runAgent).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("alert").textContent).toBe("Old command error");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Old command error",
+    );
 
     fireEvent.paste(textbox, {
       clipboardData: {
@@ -438,13 +542,17 @@ describe("App web workspace", () => {
       expect(textbox.value).toContain("/tmp/pi-clipboard-test.png"),
     );
     await waitFor(() => expect(textbox.disabled).toBe(false));
-    expect(screen.getByRole("alert").textContent).toBe("Old command error");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Old command error",
+    );
 
     fireEvent.change(textbox, { target: { value: "Next message" } });
     fireEvent.keyDown(textbox, { key: "Enter" });
     expect(fake.client.runAgent).toHaveBeenCalledTimes(2);
     // The second request has not emitted RUN_STARTED or returned a result.
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Old command error",
+    );
     expect(screen.getByText("Previous command notification")).toBeTruthy();
     await act(async () => {
       complete();

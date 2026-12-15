@@ -1,5 +1,10 @@
 # Pi App
 
+[![npm version](https://img.shields.io/npm/v/pi-native-app)](https://www.npmjs.com/package/pi-native-app)
+[![npm downloads](https://img.shields.io/npm/dm/pi-native-app)](https://www.npmjs.com/package/pi-native-app)
+[![node version](https://img.shields.io/node/v/pi-native-app)](https://www.npmjs.com/package/pi-native-app)
+[![license](https://img.shields.io/npm/l/pi-native-app)](LICENSE)
+
 > **BREAKING CHANGE:** Pi App moves from **Pi RPC + Tauri desktop app** to **Pi SDK + AG-UI + web**.
 > The current version runs in your browser, not in a native desktop window.
 > To keep the previous desktop app, install a specific older version:
@@ -16,7 +21,7 @@ It runs the Pi TypeScript SDK inside a Node.js service and streams selected even
 It does not launch `pi --mode rpc` or require a native desktop runtime.
 
 **Pi owns model context and persisted history.** The browser owns presentation, drafts, and display-only notifications.
-AG-UI carries runs. Separate HTTP APIs carry workspace, session, history, command discovery, tags, and clipboard images.
+AG-UI carries runs. Separate HTTP APIs carry workspace, session, model selection, history, command discovery, tags, and clipboard images.
 
 ## Breaking change: desktop to web
 
@@ -75,7 +80,19 @@ Then run this command **in Pi**, not in the web composer:
 `/app` starts a production service when needed, selects the current Pi workspace, and opens your browser.
 It uses `127.0.0.1:1420` and leaves the service running after the command finishes.
 A healthy existing service is reused. `/app` does not reload changed backend code.
+When starting a new service, `/app` checks health for up to 10 seconds and continues as soon as the service is ready.
+
+Run `/app-stop` in Pi to stop the matching local Pi App server. This interrupts active runs. The command checks the service and its process identity before sending a termination signal; if it cannot verify the process, it reports an error instead. On macOS and Linux, process inspection requires `lsof` and `ps`; on Windows it requires PowerShell with `Get-NetTCPConnection` and `Get-CimInstance`.
 Workspace selection fails while any web run is active.
+
+### Choose a model
+
+Use **Choose model** above **Show tool calls** to select an available model for the current session.
+The selection does not change Pi's global default or another session's model. Model selection is disabled while that session is running.
+Configure model providers and credentials in Pi before selecting a model.
+
+Final model request failures appear in the conversation and remain visible when persisted history is reopened.
+Retryable intermediate failures are not reported as final errors; cancelling a run is treated as cancellation.
 
 ## Explore the event map
 
@@ -94,7 +111,7 @@ Browser
 ├── React conversation, sidebar, composer, and per-session state
 ├── PiClient
 │   ├── @ag-ui/client HttpAgent → POST /api/agent → SSE
-│   └── HTTP → workspace, sessions, history, commands, tags, images, abort
+│   └── HTTP → workspace, sessions, models, history, commands, tags, images, abort
 └── Markdown, math, Mermaid, tool results, and extension notifications
 
 Local Node.js service
@@ -362,7 +379,7 @@ It omits thinking, non-text media, custom message roles, and non-message entries
 It is not a replacement for Pi's full model-context reconstruction.
 
 The page renders Markdown, GitHub-flavored Markdown, math, Mermaid, and tool-call results.
-The title, conversation, and composer share a centered content width.
+The title, conversation, and composer share a fluid centered content column (up to `1360px`), with rounded elevated surfaces, compact single-row sidebar items, an auto-sizing composer, and `13px` terminal-matched reading density.
 The `Show tool calls` control changes presentation only; it does not change submitted model history.
 
 Tags and workspace-specific tag assignments live in `~/.pi/agent/pi-app.json` by default.
@@ -385,6 +402,8 @@ All paths below are relative to the local service origin. JSON errors have the s
 | `GET /api/sessions`                              | List persisted sessions                         | `200` session array                        |
 | `POST /api/sessions`                             | Create a session                                | `201 { id, path, title }`                  |
 | `PATCH /api/sessions/:id`                        | Rename with `{ name }`                          | `204`                                      |
+| `GET /api/sessions/:id/models`                   | List available models and current session model | `200 { models, current }`                  |
+| `PUT /api/sessions/:id/models`                   | Select `{ provider, id }` for this session      | `200 { provider, id }`                     |
 | `GET /api/sessions/:id/history?before=N&limit=N` | Page Pi messages; default limit 80, maximum 200 | `200 { messages, before, hasMore }`        |
 | `GET /api/sessions/:id/messages`                 | Complete canonical AG-UI projection             | `200` message array                        |
 | `GET /api/sessions/:id/commands`                 | Discover extension, prompt, and skill commands  | `200 { name, description?, source }[]`     |
@@ -401,10 +420,11 @@ All paths below are relative to the local service origin. JSON errors have the s
 Keep these boundaries separate:
 
 - **Before SSE starts:** parsing, canonical-history, session-open, and validation failures return HTTP errors.
-- **After SSE starts:** prompt rejection and recorded extension errors produce `RUN_ERROR` inside the HTTP 200 response.
+- **After SSE starts:** prompt rejection, final model failures, and recorded extension errors produce `RUN_ERROR` inside the HTTP 200 response.
 - **Independent HTTP routes:** image-save and metadata errors return JSON errors, not AG-UI run events.
 
 The router returns `403` for a disallowed API origin and `409` for active-run, workspace-lock, or stale-workspace conflicts.
+Model selection returns `409` while the session is running and `400` if the provider or model ID is missing or unavailable.
 Unhandled validation errors currently return `500`, including malformed images and oversized uploads.
 They do not currently use specialized `400`, `413`, or `415` responses.
 Unknown API routes return `404`.
@@ -501,6 +521,7 @@ It does not include Tauri, Rust binaries, platform installers, or a Pi RPC launc
 | `desktop/shared/filesystem-path.ts`             | POSIX, drive, and UNC path validation                    |
 | `desktop/src/pi-client.ts`                      | HTTP APIs and AG-UI client                               |
 | `desktop/src/App.tsx`                           | Page coordination, workspace/session state, and composer |
+| `desktop/src/PiMark.tsx`                        | Three-color 4×4 geometric Pi SVG brand mark and avatar   |
 | `desktop/src/conversation/Conversation.tsx`     | Markdown history, tool results, and Mermaid diagrams     |
 | `desktop/src/workspace/WorkspaceNavigation.tsx` | Workspace navigation, tags, and session list             |
 | `desktop/src/workspace/types.ts`                | Shared workspace UI types                                |

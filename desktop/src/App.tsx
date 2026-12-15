@@ -16,6 +16,7 @@ import type {
   Tag,
   SessionTagAssignment,
   SessionProcessEvent,
+  ModelSelection,
 } from "./pi-client";
 import { webPiClient } from "./pi-client";
 import { insertClipboardPaths } from "./clipboard";
@@ -75,6 +76,13 @@ const HISTORY_PAGE_SIZE = 80;
 export default function App({ client = webPiClient }: { client?: PiClient }) {
   const [status, setStatus] = useState<ChatStatus>("idle");
   const [error, setError] = useState<string>();
+  const [modelSelection, setModelSelection] = useState<
+    ModelSelection & { sessionId: string }
+  >();
+  const [switchingModel, setSwitchingModel] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+  const modelButtonRef = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState("");
   const [pastingImages, setPastingImages] = useState(false);
   const [changingWorkspace, setChangingWorkspace] = useState(false);
@@ -148,6 +156,109 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
       ? "Connecting to Pi"
       : "New chat");
 
+  const activeSessionIdForModels = activeSession?.id;
+  useEffect(() => {
+    if (!activeSessionIdForModels) return;
+    let cancelled = false;
+    const sessionId = activeSessionIdForModels;
+    setModelSelection(undefined);
+    void client
+      .listModels(sessionId)
+      .then((selection) => {
+        if (!cancelled) setModelSelection({ ...selection, sessionId });
+      })
+      .catch((reason) => {
+        if (!cancelled)
+          setError(reason instanceof Error ? reason.message : String(reason));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, activeSessionIdForModels, directory]);
+
+  const modelDisabled =
+    !modelSelection ||
+    modelSelection.sessionId !== activeSessionId ||
+    switchingModel ||
+    changingWorkspace ||
+    !isSessionInteractive(activeRuntime);
+  const currentModel = modelSelection?.current;
+  const currentModelName = currentModel
+    ? `${currentModel.provider} / ${modelSelection.models.find((model) => model.provider === currentModel.provider && model.id === currentModel.id)?.name || currentModel.id}`
+    : "Select model";
+
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    if (modelDisabled) {
+      setModelMenuOpen(false);
+      return;
+    }
+    const menu =
+      modelMenuRef.current?.querySelector<HTMLDivElement>(".model-menu");
+    function positionMenu() {
+      const toolbar = modelMenuRef.current?.closest(".workspace-toolbar");
+      if (!toolbar || !menu) return;
+      const bounds = toolbar.getBoundingClientRect();
+      const below = window.innerHeight - bounds.bottom - 16;
+      const above = bounds.top - 16;
+      const flip = below < 200 && above > below;
+      menu.dataset.placement = flip ? "above" : "below";
+      menu.style.setProperty(
+        "--model-menu-available-height",
+        `${Math.max(0, flip ? above : below)}px`,
+      );
+    }
+    positionMenu();
+    const selected = modelMenuRef.current?.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]:not(:disabled)',
+    );
+    (
+      selected ??
+      modelMenuRef.current?.querySelector<HTMLButtonElement>(
+        ".model-option:not(:disabled)",
+      )
+    )?.focus();
+    function dismissOnPointer(event: PointerEvent) {
+      if (!modelMenuRef.current?.contains(event.target as Node))
+        setModelMenuOpen(false);
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setModelMenuOpen(false);
+      modelButtonRef.current?.focus();
+    }
+    window.addEventListener("pointerdown", dismissOnPointer);
+    window.addEventListener("keydown", dismissOnEscape);
+    window.addEventListener("resize", positionMenu);
+    return () => {
+      window.removeEventListener("pointerdown", dismissOnPointer);
+      window.removeEventListener("keydown", dismissOnEscape);
+      window.removeEventListener("resize", positionMenu);
+    };
+  }, [modelMenuOpen, modelDisabled, activeSessionId]);
+
+  async function changeModel(provider: string, id: string) {
+    setModelMenuOpen(false);
+    modelButtonRef.current?.focus();
+    if (currentModel?.provider === provider && currentModel.id === id) return;
+    const sessionId = activeSessionId;
+    setSwitchingModel(true);
+    try {
+      const current = await client.setModel(sessionId, provider, id);
+      setModelSelection((selection) =>
+        selection?.sessionId === sessionId
+          ? { ...selection, current }
+          : selection,
+      );
+    } catch (reason) {
+      if (activeSessionIdRef.current === sessionId)
+        setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSwitchingModel(false);
+    }
+  }
+
   function setRuntimeDraft(value: string) {
     setDraft(value);
     dispatchRuntime({
@@ -219,6 +330,13 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
         ]);
       }
       if (event.type === "RUN_ERROR") {
+        updateSession(sessionId, setSessions, (session) => ({
+          ...session,
+          history: [
+            ...session.history,
+            { kind: "notification", level: "error", message: event.message },
+          ],
+        }));
         if (sessionId === activeSessionIdRef.current) setError(event.message);
         return;
       }
@@ -704,6 +822,7 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
       !activeSession ||
       changingWorkspace ||
       pastingImages ||
+      switchingModel ||
       !isSessionInteractive(activeRuntime)
     )
       return;
@@ -974,6 +1093,77 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
             className="workspace-toolbar"
             role="toolbar"
           >
+            <div className="model-selector" ref={modelMenuRef}>
+              <button
+                ref={modelButtonRef}
+                aria-controls="model-menu"
+                aria-expanded={modelMenuOpen && !modelDisabled}
+                aria-haspopup="dialog"
+                className="model-trigger"
+                disabled={modelDisabled}
+                onClick={() => setModelMenuOpen((open) => !open)}
+                title={currentModelName}
+                type="button"
+              >
+                <ModelIcon />
+                <span>Choose model</span>
+              </button>
+              {modelMenuOpen && !modelDisabled && (
+                <div
+                  aria-label="Choose model"
+                  className="model-menu"
+                  id="model-menu"
+                  role="dialog"
+                >
+                  <p className="model-menu-title">Choose model</p>
+                  {currentModel &&
+                    !modelSelection.models.some(
+                      (model) =>
+                        model.provider === currentModel.provider &&
+                        model.id === currentModel.id,
+                    ) && (
+                      <div className="model-unavailable">
+                        {currentModelName} (unavailable)
+                      </div>
+                    )}
+                  <div className="model-options">
+                    {modelSelection.models.map((model) => {
+                      const selected =
+                        model.provider === currentModel?.provider &&
+                        model.id === currentModel.id;
+                      return (
+                        <button
+                          aria-pressed={selected}
+                          className="model-option"
+                          key={JSON.stringify([model.provider, model.id])}
+                          onClick={() =>
+                            void changeModel(model.provider, model.id)
+                          }
+                          type="button"
+                        >
+                          <span className="model-option-copy">
+                            <span className="model-option-name">
+                              {model.name || model.id}
+                            </span>
+                            <span className="model-option-provider">
+                              {model.provider}
+                            </span>
+                          </span>
+                          {selected && (
+                            <span
+                              aria-hidden="true"
+                              className="model-option-check"
+                            >
+                              ✓
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
             <label className="tool-visibility-toggle">
               <input
                 checked={!hideToolCalls}
@@ -984,7 +1174,13 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
             </label>
           </div>
         </header>
-        {sessionError && <p role="alert">{sessionError}</p>}
+        {sessionError &&
+          !activeSession?.history.some(
+            (entry) =>
+              entry.kind === "notification" &&
+              entry.level === "error" &&
+              entry.message === sessionError,
+          ) && <p role="alert">{sessionError}</p>}
         <Conversation
           hasMoreHistory={activeSession?.hasMoreHistory ?? false}
           history={activeSession?.history ?? []}
@@ -1194,6 +1390,38 @@ function clampSidebarWidth(width: number, viewportWidth: number): number {
   );
 }
 
+function ModelIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+      <rect
+        height="12"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        width="12"
+        x="4"
+        y="4"
+      />
+      <path
+        d="M7 4V2.5M13 4V2.5M7 17.5V16M13 17.5V16M4 7H2.5M4 13H2.5M17.5 7H16M17.5 13H16"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M7.5 11.5 10 8.5l2.5 3"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.3"
+      />
+      <circle cx="7.5" cy="11.5" r=".9" fill="currentColor" />
+      <circle cx="10" cy="8.5" r=".9" fill="currentColor" />
+      <circle cx="12.5" cy="11.5" r=".9" fill="currentColor" />
+    </svg>
+  );
+}
+
 function NotificationIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16">
@@ -1260,12 +1488,37 @@ async function getHistory(
 
 function mapHistory(messages: unknown[]): HistoryEntry[] {
   const history: HistoryEntry[] = [];
-  for (const message of messages) {
+  for (const [messageIndex, message] of messages.entries()) {
     const record = asRecord(message);
     if (!record) continue;
     if (record.role === "user" || record.role === "assistant") {
       const text = messageText(record.content);
       if (text) history.push({ kind: "message", role: record.role, text });
+      if (
+        record.role === "assistant" &&
+        record.stopReason === "error" &&
+        !messages
+          .slice(messageIndex + 1)
+          .slice(
+            0,
+            (() => {
+              const nextUser = messages
+                .slice(messageIndex + 1)
+                .findIndex((next) => asRecord(next)?.role === "user");
+              return nextUser < 0 ? undefined : nextUser;
+            })(),
+          )
+          .some((next) => asRecord(next)?.role === "assistant")
+      ) {
+        history.push({
+          kind: "notification",
+          level: "error",
+          message:
+            typeof record.errorMessage === "string"
+              ? record.errorMessage
+              : "The model request failed.",
+        });
+      }
       if (record.role === "assistant" && Array.isArray(record.content))
         for (const block of record.content) {
           const toolCall = asRecord(block);

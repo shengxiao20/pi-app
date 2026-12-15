@@ -80,9 +80,12 @@ describe("desktop layout", () => {
     );
   });
 
-  it("places the tool visibility checkbox in a right-aligned toolbar", () => {
+  it("stacks the equally sized controls in a right-aligned toolbar", () => {
     expect(styles).toMatch(
-      /\.workspace-toolbar\s*\{[^}]*display:\s*flex[^}]*justify-content:\s*flex-end/s,
+      /\.workspace-toolbar\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*justify-self:\s*end/s,
+    );
+    expect(styles).toMatch(
+      /\.model-trigger\s*\{[^}]*justify-content:\s*center[^}]*min-height:\s*32px[^}]*width:\s*100%/s,
     );
     expect(styles).toMatch(
       /\.tool-visibility-toggle\s*\{[^}]*cursor:\s*pointer[^}]*min-height:\s*32px[^}]*white-space:\s*nowrap/s,

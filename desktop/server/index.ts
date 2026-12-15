@@ -162,6 +162,60 @@ async function route(
       sendJson(response, 204, undefined);
       return;
     }
+    if (segments.length === 4 && segments[3] === "models") {
+      if (request.method === "GET") {
+        const session = await registry.open(sessionId);
+        const models = await session.modelRuntime.getAvailable();
+        sendJson(response, 200, {
+          models: models.map(({ provider, id, name }) => ({
+            provider,
+            id,
+            name,
+          })),
+          current: session.model
+            ? { provider: session.model.provider, id: session.model.id }
+            : null,
+        });
+        return;
+      }
+      if (request.method === "PUT") {
+        if (activeRuns.has(sessionId)) {
+          sendError(
+            response,
+            409,
+            "Cannot change models while the session is running.",
+          );
+          return;
+        }
+        activeRuns.set(sessionId, "model-change");
+        try {
+          const body = await jsonBody(request);
+          if (
+            typeof body.provider !== "string" ||
+            typeof body.id !== "string"
+          ) {
+            sendError(response, 400, "Model provider and id are required.");
+            return;
+          }
+          const session = await registry.open(sessionId);
+          const model = (await session.modelRuntime.getAvailable()).find(
+            (item) => item.provider === body.provider && item.id === body.id,
+          );
+          if (!model) {
+            sendError(response, 400, "Model is not available.");
+            return;
+          }
+          await session.setModel(model);
+          sendJson(response, 200, {
+            provider: session.model?.provider,
+            id: session.model?.id,
+          });
+        } finally {
+          activeRuns.delete(sessionId);
+        }
+        return;
+      }
+    }
     if (request.method === "GET" && segments[3] === "commands") {
       sendJson(response, 200, await registry.commands(sessionId));
       return;
