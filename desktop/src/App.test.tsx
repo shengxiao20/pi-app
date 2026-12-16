@@ -30,6 +30,7 @@ function createClient() {
     { id: "a-session", path: "/sessions/a.jsonl", title: "Session A" },
   ];
   const client: PiClient = {
+    listWidgets: vi.fn().mockResolvedValue([]),
     listModels: vi.fn().mockResolvedValue({
       models: [
         { provider: "test", id: "one", name: "One" },
@@ -111,6 +112,35 @@ function createClient() {
 }
 
 describe("App web workspace", () => {
+  it("renders widget placements and refreshes changed and cleared content", async () => {
+    const { client } = createClient();
+    const list = vi.mocked(client.listWidgets);
+    list.mockResolvedValue([
+      { key: "top", lines: ["Above widget"], placement: "aboveEditor" },
+      { key: "bottom", lines: ["Below widget"], placement: "belowEditor" },
+    ]);
+    render(<App client={client} />);
+    const above = await screen.findByText("Above widget");
+    const below = screen.getByText("Below widget");
+    const editor = screen.getByRole("combobox", { name: "Message" });
+    expect(
+      above.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      editor.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    list.mockResolvedValue([
+      { key: "top", lines: ["Updated widget"], placement: "belowEditor" },
+    ]);
+    await screen.findByText("Updated widget", {}, { timeout: 2500 });
+    expect(screen.queryByText("Above widget")).toBeNull();
+    expect(screen.queryByText("Below widget")).toBeNull();
+    list.mockResolvedValue([]);
+    await waitFor(
+      () => expect(screen.queryByText("Updated widget")).toBeNull(),
+      { timeout: 2500 },
+    );
+  });
   it("restores only the final failed attempt from conversation history", async () => {
     const fake = createClient();
     vi.mocked(fake.client.sessionHistory).mockResolvedValue({

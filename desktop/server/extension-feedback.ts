@@ -2,7 +2,8 @@ import type {
   ExtensionError,
   ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
-import type { PiNotification } from "../shared/extension-feedback.ts";
+import { stripVTControlCharacters } from "node:util";
+import type { PiNotification, PiWidget } from "../shared/extension-feedback.ts";
 
 export type ExtensionFeedbackEvent =
   | ({ type: "notification" } & PiNotification)
@@ -20,7 +21,6 @@ const unsupportedMethods = {
   setWorkingVisible: true,
   setWorkingIndicator: true,
   setHiddenThinkingLabel: true,
-  setWidget: true,
   setFooter: true,
   setHeader: true,
   setTitle: true,
@@ -37,7 +37,10 @@ const unsupportedMethods = {
   setTheme: true,
   getToolsExpanded: true,
   setToolsExpanded: true,
-} satisfies Record<Exclude<keyof ExtensionUIContext, "notify" | "theme">, true>;
+} satisfies Record<
+  Exclude<keyof ExtensionUIContext, "notify" | "theme" | "setWidget">,
+  true
+>;
 
 function unsupportedUI(method: string): never {
   throw new Error(
@@ -56,10 +59,30 @@ const unsupportedContext = Object.fromEntries(
 export class ExtensionFeedback {
   #pending: ExtensionFeedbackEvent[] = [];
   #listener: FeedbackListener | undefined;
+  #widgets = new Map<string, PiWidget>();
+
+  widgets(): PiWidget[] {
+    return Array.from(this.#widgets.values(), (widget) => ({
+      ...widget,
+      lines: [...widget.lines],
+    }));
+  }
 
   // The SDK spreads UI properties when it wraps dialog methods.
   readonly uiContext: ExtensionUIContext = {
     ...unsupportedContext,
+    setWidget: (key, content, options) => {
+      if (typeof content === "function") return;
+      if (content === undefined) {
+        this.#widgets.delete(key);
+        return;
+      }
+      this.#widgets.set(key, {
+        key,
+        lines: content.map((line) => stripVTControlCharacters(line)),
+        placement: options?.placement ?? "aboveEditor",
+      });
+    },
     theme: new Proxy({} as ExtensionUIContext["theme"], {
       get(_target, property) {
         return unsupportedUI(`theme.${String(property)}`);

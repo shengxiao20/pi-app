@@ -162,6 +162,14 @@ async function route(
       sendJson(response, 204, undefined);
       return;
     }
+    if (
+      request.method === "GET" &&
+      segments.length === 4 &&
+      segments[3] === "widgets"
+    ) {
+      sendJson(response, 200, await registry.widgets(sessionId));
+      return;
+    }
     if (segments.length === 4 && segments[3] === "models") {
       if (request.method === "GET") {
         const session = await registry.open(sessionId);

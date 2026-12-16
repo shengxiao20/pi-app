@@ -2,6 +2,7 @@ import { HttpAgent } from "@ag-ui/client";
 import type { Event, Message } from "@ag-ui/core";
 import { EventSchema } from "@ag-ui/core/schemas";
 import { isAbsoluteFileSystemPath } from "../shared/filesystem-path";
+import type { PiWidget } from "../shared/extension-feedback";
 
 export type DataRecord = Record<string, unknown>;
 
@@ -39,6 +40,7 @@ export type ModelSelection = {
 };
 
 export interface PiClient {
+  listWidgets(sessionId: string): Promise<PiWidget[]>;
   listModels(sessionId: string): Promise<ModelSelection>;
   setModel(
     sessionId: string,
@@ -80,6 +82,8 @@ export type PersistedSession = {
 let expectedWorkspaceId: string | undefined;
 
 export const webPiClient: PiClient = {
+  listWidgets: (sessionId) =>
+    request(`/api/sessions/${encodeURIComponent(sessionId)}/widgets`),
   listModels: (sessionId) =>
     request(`/api/sessions/${encodeURIComponent(sessionId)}/models`),
   setModel: (sessionId, provider, id) =>

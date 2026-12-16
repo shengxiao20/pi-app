@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.1
+
+### Extension widgets
+
+- Support session-scoped text widgets above or below the composer, including updates and removal. Terminal-only component factories are ignored.
+- Fix errors when extensions call `setWidget`, including the task widget on session startup.
+
+## 0.4.0
 
 ### Sessions and model errors
 

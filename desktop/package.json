@@ -1,7 +1,7 @@
 {
   "name": "@pi-app/web",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "node --experimental-strip-types server/index.ts --dev",

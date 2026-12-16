@@ -120,6 +120,11 @@ export class SessionRegistry {
     return this.#sessions.get(sessionId)!.commands;
   }
 
+  async widgets(sessionId: string) {
+    await this.open(sessionId);
+    return this.#sessions.get(sessionId)!.feedback.widgets();
+  }
+
   subscribeFeedback(
     sessionId: string,
     listener: (event: ExtensionFeedbackEvent) => void,

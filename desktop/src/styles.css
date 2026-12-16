@@ -1358,6 +1358,17 @@ textarea:focus-visible {
     box-shadow 160ms ease;
 }
 
+.extension-widget {
+  color: #536171;
+  font:
+    12px/1.45 "SFMono-Regular",
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  padding: 5px 16px;
+  white-space: pre-wrap;
+}
+
 .composer:focus-within {
   border-color: #4f799b;
   box-shadow:

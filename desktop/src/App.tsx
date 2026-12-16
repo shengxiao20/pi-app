@@ -23,6 +23,7 @@ import { insertClipboardPaths } from "./clipboard";
 import {
   PI_NOTIFICATION_EVENT,
   parsePiNotification,
+  type PiWidget,
 } from "../shared/extension-feedback";
 import Conversation from "./conversation/Conversation";
 import type { ChatStatus, HistoryEntry } from "./conversation/types";
@@ -72,6 +73,26 @@ const MAX_SIDEBAR_WIDTH = 520;
 const MIN_WORKSPACE_WIDTH = 360;
 const INITIAL_SESSION_ID = "session-initial";
 const HISTORY_PAGE_SIZE = 80;
+
+function WidgetLines({
+  widgets,
+  placement,
+}: {
+  widgets: PiWidget[];
+  placement: PiWidget["placement"];
+}) {
+  return widgets
+    .filter((widget) => widget.placement === placement)
+    .map((widget) => (
+      <div
+        className="extension-widget"
+        key={widget.key}
+        data-widget-key={widget.key}
+      >
+        {widget.lines.join("\n")}
+      </div>
+    ));
+}
 
 export default function App({ client = webPiClient }: { client?: PiClient }) {
   const [status, setStatus] = useState<ChatStatus>("idle");
@@ -126,6 +147,11 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
     createWorkspaceState,
   );
   const [directory, setDirectory] = useState("");
+  const [widgetSnapshot, setWidgetSnapshot] = useState<{
+    sessionId: string;
+    directory: string;
+    widgets: PiWidget[];
+  }>();
   const [activeSessionId, setActiveSessionId] = useState(INITIAL_SESSION_ID);
   const activeSessionIdRef = useRef(INITIAL_SESSION_ID);
   const sessionsRef = useRef<WorkspaceSession[]>([]);
@@ -157,6 +183,36 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
       : "New chat");
 
   const activeSessionIdForModels = activeSession?.id;
+  useEffect(() => {
+    if (!activeSessionIdForModels) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const widgets = await client.listWidgets(activeSessionIdForModels);
+        if (!cancelled)
+          setWidgetSnapshot({
+            sessionId: activeSessionIdForModels,
+            directory,
+            widgets,
+          });
+      } catch {
+        // Keep the last snapshot and retry; transient polling failures do not block chat.
+      }
+      if (!cancelled) timer = setTimeout(poll, 1000);
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [client, activeSessionIdForModels, directory]);
+  const widgets =
+    widgetSnapshot?.sessionId === activeSessionId &&
+    widgetSnapshot.directory === directory
+      ? widgetSnapshot.widgets
+      : [];
+
   useEffect(() => {
     if (!activeSessionIdForModels) return;
     let cancelled = false;
@@ -1197,6 +1253,7 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
             void sendPrompt();
           }}
         >
+          <WidgetLines widgets={widgets} placement="aboveEditor" />
           <label className="sr-only" htmlFor="prompt">
             Message
           </label>
@@ -1260,6 +1317,7 @@ export default function App({ client = webPiClient }: { client?: PiClient }) {
             role="combobox"
             value={draft}
           />
+          <WidgetLines widgets={widgets} placement="belowEditor" />
           {matchingCommands.length > 0 && (
             <ul
               aria-label="Pi commands"

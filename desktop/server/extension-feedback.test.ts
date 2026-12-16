@@ -59,10 +59,31 @@ describe("extension feedback", () => {
       }),
     ).toThrow('"custom" is not supported');
     const wrapped = { ...feedback.uiContext };
-    expect(() => wrapped.setWidget("pet", [])).toThrow(
-      '"setWidget" is not supported',
-    );
     expect(() => wrapped.theme.fg).toThrow('"theme.fg" is not supported');
+  });
+
+  it("stores, replaces, moves and clears text widgets independently per session", () => {
+    const first = new ExtensionFeedback();
+    const second = new ExtensionFeedback();
+    const ui = first.uiContext;
+    ui.setWidget("tasks", ["\u001b[31mOne\u001b[0m", "Two"]);
+    ui.setWidget("other", ["Second"], { placement: "belowEditor" });
+    expect(first.widgets()).toEqual([
+      { key: "tasks", lines: ["One", "Two"], placement: "aboveEditor" },
+      { key: "other", lines: ["Second"], placement: "belowEditor" },
+    ]);
+    expect(second.widgets()).toEqual([]);
+    ui.setWidget("tasks", ["Updated"], { placement: "belowEditor" });
+    ui.setWidget("tasks", () => {
+      throw new Error("must not execute");
+    });
+    expect(first.widgets()[0]).toEqual({
+      key: "tasks",
+      lines: ["Updated"],
+      placement: "belowEditor",
+    });
+    ui.setWidget("tasks", undefined);
+    expect(first.widgets().map(({ key }) => key)).toEqual(["other"]);
   });
 
   it("rejects concurrent feedback subscriptions", () => {

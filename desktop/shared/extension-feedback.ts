@@ -1,3 +1,9 @@
+export type PiWidget = {
+  key: string;
+  lines: string[];
+  placement: "aboveEditor" | "belowEditor";
+};
+
 export const PI_NOTIFICATION_EVENT = "pi.notification";
 
 export type PiNotification = {
